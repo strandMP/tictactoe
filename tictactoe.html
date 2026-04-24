@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tic Tac Toe</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 24px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      letter-spacing: 4px;
+      color: #e94560;
+    }
+
+    #status {
+      font-size: 1.2rem;
+      min-height: 1.6em;
+      color: #a8dadc;
+      letter-spacing: 1px;
+    }
+
+    #scoreboard {
+      display: flex;
+      gap: 32px;
+    }
+
+    .score-card {
+      text-align: center;
+      background: #16213e;
+      border-radius: 10px;
+      padding: 10px 24px;
+      border: 2px solid #0f3460;
+    }
+
+    .score-card .label { color: #888; font-size: 0.8rem; letter-spacing: 2px; }
+    .score-card .value { font-size: 1.8rem; font-weight: bold; }
+    .score-card.x   .value { color: #e94560; }
+    .score-card.o   .value { color: #a8dadc; }
+    .score-card.tie .value { color: #888; }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 110px);
+      grid-template-rows: repeat(3, 110px);
+      gap: 8px;
+    }
+
+    .cell {
+      background: #16213e;
+      border-radius: 12px;
+      border: 2px solid #0f3460;
+      font-size: 3rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) { background: #0f3460; transform: scale(1.04); }
+    .cell.taken  { cursor: default; }
+    .cell.mark-x { color: #e94560; }
+    .cell.mark-o { color: #a8dadc; }
+
+    .cell.winner {
+      animation: pulse 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes pulse {
+      from { background: #0f3460; }
+      to   { background: #1a3a6e; }
+    }
+
+    #controls {
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      padding: 10px 24px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: bold;
+      letter-spacing: 1px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:hover { opacity: 0.85; transform: scale(1.04); }
+
+    #btn-restart     { background: #e94560; color: #fff; }
+    #btn-reset       { background: #0f3460; color: #aaa; }
+    #btn-mode        { background: #16213e; border: 2px solid #0f3460; color: #a8dadc; padding: 10px 24px; }
+  </style>
+</head>
+<body>
+
+  <h1>TIC TAC TOE</h1>
+
+  <div id="scoreboard">
+    <div class="score-card x">
+      <div class="label">PLAYER X</div>
+      <div class="value" id="score-x">0</div>
+    </div>
+    <div class="score-card tie">
+      <div class="label">DRAWS</div>
+      <div class="value" id="score-d">0</div>
+    </div>
+    <div class="score-card o">
+      <div class="label" id="o-label">PLAYER O</div>
+      <div class="value" id="score-o">0</div>
+    </div>
+  </div>
+
+  <div id="status">Player X's turn</div>
+
+  <div id="board">
+    <div class="cell" data-i="0"></div>
+    <div class="cell" data-i="1"></div>
+    <div class="cell" data-i="2"></div>
+    <div class="cell" data-i="3"></div>
+    <div class="cell" data-i="4"></div>
+    <div class="cell" data-i="5"></div>
+    <div class="cell" data-i="6"></div>
+    <div class="cell" data-i="7"></div>
+    <div class="cell" data-i="8"></div>
+  </div>
+
+  <div id="controls">
+    <button id="btn-mode">vs CPU: OFF</button>
+    <button id="btn-restart">New Game</button>
+    <button id="btn-reset">Reset Scores</button>
+  </div>
+
+  <script>
+    const cells    = Array.from(document.querySelectorAll('.cell'));
+    const statusEl = document.getElementById('status');
+    const scoreEls = { X: document.getElementById('score-x'), O: document.getElementById('score-o'), D: document.getElementById('score-d') };
+    const oLabel   = document.getElementById('o-label');
+    const btnMode  = document.getElementById('btn-mode');
+
+    const WIN_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+    let board, current, gameOver;
+    let vsCPU = false;
+    let scores = { X: 0, O: 0, D: 0 };
+
+    function newGame() {
+      board    = Array(9).fill('');
+      current  = 'X';
+      gameOver = false;
+      cells.forEach(c => { c.textContent = ''; c.className = 'cell'; });
+      setStatus();
+    }
+
+    function setStatus() {
+      if (gameOver) return;
+      const who = (vsCPU && current === 'O') ? 'CPU' : `Player ${current}`;
+      statusEl.textContent = `${who}'s turn`;
+    }
+
+    function checkResult() {
+      for (const [a, b, c] of WIN_LINES) {
+        if (board[a] && board[a] === board[b] && board[a] === board[c])
+          return { winner: board[a], line: [a, b, c] };
+      }
+      if (board.every(Boolean)) return { winner: 'draw' };
+      return null;
+    }
+
+    function applyMove(idx) {
+      board[idx] = current;
+      cells[idx].textContent = current;
+      cells[idx].classList.add('taken', `mark-${current.toLowerCase()}`);
+
+      const result = checkResult();
+      if (result) {
+        endGame(result);
+        return;
+      }
+
+      current = current === 'X' ? 'O' : 'X';
+      setStatus();
+
+      if (vsCPU && current === 'O' && !gameOver) {
+        setTimeout(cpuTurn, 420);
+      }
+    }
+
+    function endGame({ winner, line }) {
+      gameOver = true;
+      if (winner === 'draw') {
+        scores.D++;
+        statusEl.textContent = "It's a draw!";
+      } else {
+        const who = (vsCPU && winner === 'O') ? 'CPU' : `Player ${winner}`;
+        statusEl.textContent = `${who} wins!`;
+        scores[winner]++;
+        line.forEach(i => cells[i].classList.add('winner'));
+      }
+      Object.keys(scoreEls).forEach(k => scoreEls[k].textContent = scores[k]);
+    }
+
+    // --- CPU logic (minimax-lite: win/block/center/corner/any) ---
+    function cpuTurn() {
+      if (gameOver) return;
+      applyMove(bestMove());
+    }
+
+    function bestMove() {
+      const tryWin = (mark) => {
+        for (let i = 0; i < 9; i++) {
+          if (board[i]) continue;
+          board[i] = mark;
+          const wins = checkResult()?.winner === mark;
+          board[i] = '';
+          if (wins) return i;
+        }
+        return -1;
+      };
+
+      let m;
+      if ((m = tryWin('O')) !== -1) return m;   // win if possible
+      if ((m = tryWin('X')) !== -1) return m;   // block X
+      if (!board[4]) return 4;                   // center
+      for (const c of [0,2,6,8]) { if (!board[c]) return c; } // corner
+      return board.findIndex(v => !v);            // any open
+    }
+
+    // --- Event listeners ---
+    cells.forEach(cell => {
+      cell.addEventListener('click', () => {
+        const idx = +cell.dataset.i;
+        if (gameOver || board[idx]) return;
+        if (vsCPU && current === 'O') return;
+        applyMove(idx);
+      });
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', newGame);
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      scores = { X: 0, O: 0, D: 0 };
+      Object.keys(scoreEls).forEach(k => scoreEls[k].textContent = 0);
+      newGame();
+    });
+
+    btnMode.addEventListener('click', () => {
+      vsCPU = !vsCPU;
+      btnMode.textContent  = `vs CPU: ${vsCPU ? 'ON' : 'OFF'}`;
+      oLabel.textContent   = vsCPU ? 'CPU' : 'PLAYER O';
+      newGame();
+    });
+
+    newGame();
+  </script>
+</body>
+</html>
